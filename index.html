@@ -167,7 +167,7 @@ canvas#cvBack.dragover{outline:3px dashed var(--accent);outline-offset:4px}
     <label>QR1 のURL</label><input type="url" data-bind="back.qr1.url">
     <label>QR1 の説明（改行可）</label><textarea data-bind="back.qr1.label" rows="2"></textarea>
     <label>QR2 のURL（空欄ならなし）</label><input type="url" data-bind="back.qr2.url">
-    <label>QR2 の説明（レイアウトCのみ表示）</label><input type="text" data-bind="back.qr2.label">
+    <label>QR2 の説明（改行可）</label><textarea data-bind="back.qr2.label" rows="2"></textarea>
     <label>問い合わせの一言（1〜2行）</label><textarea data-bind="back.cta" rows="2"></textarea>
     <label>QRの色</label><input type="color" data-bind="back.qrColor" style="width:80px;height:30px">
   </div>
@@ -478,7 +478,7 @@ function backLayout(L) {
   return { header: { x: 3, y: 3, w: 49, h: 19.5 }, panels: ps,
     person: { x: 29.5, y: 23, w: 24, h: 42.5 }, name: { x: 30, y: 66, w: 23, h: 4.6 },
     qr1: { x: 43.5, y: 71.5, s: 7.5 }, qr1label: { x: 29.5, y: 71.5, w: 13.5, h: 7.5 },
-    cta: { x: 4, y: 82, w: 38, h: 7 }, qr2: { x: 43.5, y: 81, s: 7.5 }, captionSize: n === 3 ? 2.0 : 1.8 };
+    cta: { x: 4, y: 82, w: 38, h: 7 }, qr2: { x: 43.5, y: 81, s: 7.5 }, qr2label: { x: 33.5, y: 81, w: 9.5, h: 7.5 }, captionSize: n === 3 ? 2.0 : 1.8 };
 }
 function hitSlots() {
   const L = backLayout(state.back.layout), out = [{ id: 'header', r: L.header }];
@@ -546,9 +546,14 @@ function drawBack(ctx, opt) {
   // QR
   drawQR(ctx, b.qr1.url, L.qr1.x, L.qr1.y, L.qr1.s, b.qrColor, opt.preview);
   if (b.qr2.url) drawQR(ctx, b.qr2.url, L.qr2.x, L.qr2.y, L.qr2.s, b.qrColor, opt.preview);
+  // QR2 の説明は QR2 の左に置く。出すときは問い合わせの一言の幅を詰めて重なりを防ぐ
+  const showQr2Label = !!(L.qr2label && b.qr2.url && (b.qr2.label || '').trim());
   if (L.qr1label) {
-    const lines = splitLines(b.qr1.label).slice(0, 3), r = L.qr1label;
-    if (lines.length) {
+    const labels = [[b.qr1.label, L.qr1label]];
+    if (showQr2Label) labels.push([b.qr2.label, L.qr2label]);
+    for (const [label, r] of labels) {
+      const lines = splitLines(label).slice(0, 3);
+      if (!lines.length) continue;
       const s = fitSize(ctx, 'rounded', lines, 2.0, r.w - 0.8, 800); const lh = s * 1.2;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const y0 = r.y + r.h / 2 - (lines.length - 1) * lh / 2;
@@ -563,7 +568,7 @@ function drawBack(ctx, opt) {
   // 問い合わせ
   const cl = splitLines(b.cta).slice(0, 2);
   if (cl.length) {
-    const r = L.cta, cs = fitSize(ctx, 'rounded', cl, b.layout === 'C' ? 1.8 : 2.45, r.w, 800), lh = cs * 1.3;
+    const r = showQr2Label ? { ...L.cta, w: L.qr2label.x - L.cta.x - 0.5 } : L.cta, cs = fitSize(ctx, 'rounded', cl, b.layout === 'C' ? 1.8 : 2.45, r.w, 800), lh = cs * 1.3;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const y0 = r.y + r.h / 2 - (cl.length - 1) * lh / 2;
     cl.forEach((l, i) => txt(ctx, l, r.x, y0 + i * lh, { fill: '#111' }));
