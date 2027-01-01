@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>マンガ名刺メーカー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Serif+JP:wght@500;700&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+<script src="lib/qrcode.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f4f2ee; --panel:#ffffff; --ink:#1f1d1a; --sub:#6b665e; --line:#e2ddd4;
+  --accent:#d9480f; --accent-soft:#fff1e8; --ok:#2b8a3e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","Yu Gothic",sans-serif;font-size:14px}
+header.app{display:flex;align-items:center;gap:12px;padding:10px 18px;background:#1f1d1a;color:#fff}
+header.app h1{font-size:17px;margin:0;font-weight:900;letter-spacing:.04em}
+header.app .status{margin-left:auto;font-size:12px;opacity:.8}
+main{display:grid;grid-template-columns:440px 1fr;height:calc(100vh - 46px)}
+aside{overflow-y:auto;background:var(--panel);border-right:1px solid var(--line)}
+.tabs{display:flex;position:sticky;top:0;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:11px 4px;border:0;background:none;font:inherit;font-weight:700;color:var(--sub);cursor:pointer;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.tab{display:none;padding:14px 16px 40px}
+.tab.on{display:block}
+h2{font-size:14px;margin:18px 0 8px;padding-left:8px;border-left:4px solid var(--accent)}
+h2:first-child{margin-top:4px}
+label{display:block;font-size:12px;color:var(--sub);margin:8px 0 3px;font-weight:700}
+input[type=text],input[type=url],textarea,select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--ink)}
+textarea{resize:vertical;min-height:52px;line-height:1.5}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:#fcfbf9}
+.card .head{display:flex;align-items:center;gap:8px;font-weight:900}
+.card .head .thumb{width:54px;height:34px;border-radius:4px;background:#eee center/cover no-repeat;border:1px solid var(--line);margin-left:auto}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button.b{padding:7px 11px;border:1px solid var(--line);background:#fff;border-radius:6px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)}
+button.b:hover{border-color:var(--accent);color:var(--accent)}
+button.b.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.b.primary:hover{filter:brightness(1.08);color:#fff}
+button.b.danger{color:#c92a2a}
+.note{font-size:12px;color:var(--sub);line-height:1.6;background:var(--accent-soft);border-radius:8px;padding:9px 11px;margin:8px 0}
+.steps{margin:0;padding-left:20px;line-height:1.8;font-size:12.5px}
+.layouts{display:flex;gap:8px}
+.layouts label{flex:1;margin:0;border:2px solid var(--line);border-radius:8px;padding:8px;text-align:center;cursor:pointer;color:var(--ink);font-weight:700}
+.layouts input{display:none}
+.layouts label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.layouts small{display:block;font-weight:500;color:var(--sub);font-size:11px}
+textarea.prompt{font-size:12px;min-height:120px;background:#f8f7f4}
+section.preview{overflow:auto;padding:18px 24px 120px;display:flex;flex-direction:column;align-items:center}
+.sides{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+.side{display:flex;flex-direction:column;align-items:center;gap:8px}
+.side .cap{font-weight:900;font-size:13px;color:var(--sub)}
+canvas.pv{background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.14);border-radius:2px;touch-action:none}
+canvas#cvBack{cursor:pointer}
+canvas#cvBack.dragover{outline:3px dashed var(--accent);outline-offset:4px}
+.toolbar{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:760px;width:100%}
+.toolbar .sel{font-weight:900}
+.toolbar input[type=range]{width:160px}
+.hint{font-size:12px;color:var(--sub)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f1d1a;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.show{opacity:1}
+.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--sub)}
+@media (max-width:900px){main{grid-template-columns:1fr;height:auto}aside{border-right:0}}
+</style>
+</head>
+<body>
+<header class="app">
+  <h1>マンガ名刺メーカー</h1>
+  <span class="hint" style="color:#ccc">表＝普通の名刺／裏＝今に至る歩みを3〜4コマで</span>
+  <span class="status" id="status">読み込み中…</span>
+</header>
+<main>
+<aside>
+  <div class="tabs">
+    <button data-tab="t-guide" class="on">使い方</button>
+    <button data-tab="t-front">表面</button>
+    <button data-tab="t-back">裏面</button>
+    <button data-tab="t-ai">ChatGPT</button>
+    <button data-tab="t-out">保存・出力</button>
+  </div>
+
+  <!-- 使い方 -->
+  <div class="tab on" id="t-guide">
+    <h2>作り方の流れ</h2>
+    <ol class="steps">
+      <li><b>表面</b>タブで名前・連絡先を入力（普通の名刺）</li>
+      <li><b>ChatGPT</b>タブで経歴を入力 →「構成プロンプト」をコピーしてChatGPTへ → 返ってきた答えを貼り付けると、見出しと各コマの文字が自動で入ります</li>
+      <li>同じタブのプロンプトで、本人の写真を添付してChatGPTにマンガ絵を描いてもらいます（キャラ設定 → コマ絵 → 右側の人物）</li>
+      <li>できた画像を保存して、右のプレビューの枠に<b>ドラッグ＆ドロップ</b>（裏面タブのボタンからでも可）</li>
+      <li>プレビューの枠をクリックで選択 → ドラッグで位置、ホイールで拡大縮小</li>
+      <li><b>保存・出力</b>タブで印刷用PDF／PNGを書き出し</li>
+    </ol>
+    <div class="note">
+      仕上がりサイズは <b>55×91mm（縦型）</b>、塗り足し3mm込みで61×97mm。プレビューの赤い点線が仕上がり線、青い点線が文字を入れて安全な範囲です。<br>
+      入力内容と画像はこのブラウザに自動保存されます。別のPCへ移すときや控えを残すときは「保存ファイルに書き出す」を使ってください。
+    </div>
+    <div class="note">
+      ChatGPTの画像生成は、ChatGPTの画面（無料版は回数制限あり／Plusなら余裕あり）で行います。APIキーや追加料金は不要です。<br>
+      ※ 他人の写真を使うときは、必ず本人の了承を得てください。
+    </div>
+  </div>
+
+  <!-- 表面 -->
+  <div class="tab" id="t-front">
+    <h2>レイアウト</h2>
+    <div class="layouts">
+      <label><input type="radio" name="frontLayout" value="tate" data-bind="front.layout">縦書き<small>和風・格調</small></label>
+      <label><input type="radio" name="frontLayout" value="yoko" data-bind="front.layout">横書き<small>ビジネス</small></label>
+    </div>
+    <h2>団体名・屋号</h2>
+    <label>団体名・屋号（大きく表示）</label><input type="text" data-bind="front.org">
+    <label>サブタイトル（肩書き・説明）</label><input type="text" data-bind="front.orgSub">
+    <div class="row">
+      <div><label>書体</label><select data-bind="front.orgFont">
+        <option value="brush">筆文字</option><option value="serif">明朝</option><option value="sans">ゴシック</option><option value="dela">極太ゴシック</option><option value="rounded">丸ゴシック</option>
+      </select></div>
+      <div><label>文字色</label><input type="color" data-bind="front.accent" style="width:100%;height:34px"></div>
+    </div>
+    <h2>氏名</h2>
+    <label>役職</label><input type="text" data-bind="front.title">
+    <label>氏名（姓と名の間にスペース）</label><input type="text" data-bind="front.name">
+    <label>ふりがな／ローマ字（横書きのみ表示）</label><input type="text" data-bind="front.kana">
+    <label>氏名の書体</label><select data-bind="front.nameFont"><option value="sans">ゴシック</option><option value="serif">明朝</option><option value="brush">筆文字</option></select>
+    <h2>連絡先</h2>
+    <label>会社名・所属</label><input type="text" data-bind="front.company">
+    <label>住所・電話・メール（1行ずつ）</label><textarea data-bind="front.lines" rows="5"></textarea>
+    <h2>QRコード（任意）</h2>
+    <label>URL（空欄ならQRなし）</label><input type="url" data-bind="front.qrUrl">
+    <label>QRの説明（改行可）</label><textarea data-bind="front.qrLabel" rows="3"></textarea>
+    <label>QRの色</label><input type="color" data-bind="front.qrColor" style="width:80px;height:30px">
+  </div>
+
+  <!-- 裏面 -->
+  <div class="tab" id="t-back">
+    <h2>レイアウト</h2>
+    <div class="layouts">
+      <label><input type="radio" name="backLayout" value="A" data-bind="back.layout">A<small>3コマ＋人物</small></label>
+      <label><input type="radio" name="backLayout" value="B" data-bind="back.layout">B<small>4コマ＋人物</small></label>
+      <label><input type="radio" name="backLayout" value="C" data-bind="back.layout">C<small>4コマ（全幅）</small></label>
+    </div>
+    <h2>見出し</h2>
+    <label>キャッチコピー（1〜3行）</label><textarea data-bind="back.header.sub" rows="3"></textarea>
+    <label>大見出し</label><input type="text" data-bind="back.header.title">
+    <div class="row">
+      <div><label>大見出しの書体</label><select data-bind="back.header.titleFont">
+        <option value="rounded">丸ゴシック</option><option value="maru">丸ゴシック太</option><option value="dela">極太ゴシック</option><option value="sans">ゴシック</option><option value="brush">筆文字</option>
+      </select></div>
+      <div><label>文字色</label><input type="color" data-bind="back.header.titleColor" style="width:100%;height:34px"></div>
+    </div>
+    <div class="card">
+      <div class="head">見出しの背景画像<span class="thumb" data-thumb="header"></span></div>
+      <div class="btns"><button class="b" data-pick="header">画像を選ぶ</button><button class="b danger" data-clear="header">外す</button></div>
+    </div>
+    <h2>コマ（今に至る歩み）</h2>
+    <div class="note">キャプションの1行目に年（例：昭和49年）、2行目に出来事を書くとサンプルと同じ形になります。</div>
+    <div id="panelCards"></div>
+    <h2 id="personH">右側の人物</h2>
+    <div class="card" id="personCard">
+      <div class="head">人物画像（背景を透明にしたPNGがおすすめ）<span class="thumb" data-thumb="person"></span></div>
+      <div class="btns"><button class="b" data-pick="person">画像を選ぶ</button><button class="b danger" data-clear="person">外す</button></div>
+    </div>
+    <label>人物の下に入れる氏名</label><input type="text" data-bind="back.name">
+    <h2>QRコード・問い合わせ</h2>
+    <label>QR1 のURL</label><input type="url" data-bind="back.qr1.url">
+    <label>QR1 の説明（改行可）</label><textarea data-bind="back.qr1.label" rows="2"></textarea>
+    <label>QR2 のURL（空欄ならなし）</label><input type="url" data-bind="back.qr2.url">
+    <label>QR2 の説明（レイアウトCのみ表示）</label><input type="text" data-bind="back.qr2.label">
+    <label>問い合わせの一言（1〜2行）</label><textarea data-bind="back.cta" rows="2"></textarea>
+    <label>QRの色</label><input type="color" data-bind="back.qrColor" style="width:80px;height:30px">
+  </div>
+
+  <!-- ChatGPT -->
+  <div class="tab" id="t-ai">
+    <div class="note">プロンプトをコピー → <b>ChatGPT</b>に貼り付け（写真を添付）→ できた画像を保存 → プレビューの枠にドロップ。<br><b>キャラを揃えるコツ：</b>①キャラ設定 → ②各コマ → ③人物 を<b>同じチャットの中で</b>続けて頼むと、顔や画風が揃いやすくなります。</div>
+    <h2>共通設定</h2>
+    <label>画風</label>
+    <select data-bind="prompt.style">
+      <option value="anime">アニメ・マンガ風カラー（サンプルに近い）</option>
+      <option value="manga">白黒マンガ風（スクリーントーン）</option>
+      <option value="gekiga">劇画調カラー</option>
+      <option value="soft">やさしい絵本タッチ</option>
+    </select>
+    <label>本人の特徴（写真で伝わりにくい点を補足）</label>
+    <input type="text" data-bind="prompt.personDesc" placeholder="例：60代男性、短髪、丸顔、やさしい笑顔">
+
+    <h2>STEP1　経歴 → コマ構成</h2>
+    <label>経歴（年と出来事を箇条書きで）</label>
+    <textarea data-bind="prompt.history" rows="6"></textarea>
+    <textarea class="prompt" id="pStory" readonly></textarea>
+    <div class="btns"><button class="b primary" data-copy="pStory">構成プロンプトをコピー</button></div>
+    <label>ChatGPTの答えをここに貼り付け</label>
+    <textarea id="storyPaste" rows="6" placeholder="見出し小: …&#10;見出し大: …&#10;コマ1&#10;年: …&#10;キャプション: …&#10;場面: …"></textarea>
+    <div class="btns"><button class="b primary" id="applyStory">見出しとコマに反映する</button></div>
+
+    <h2>STEP2　キャラ設定（写真を添付）</h2>
+    <textarea class="prompt" id="pChara" readonly></textarea>
+    <div class="btns"><button class="b primary" data-copy="pChara">キャラ設定プロンプトをコピー</button></div>
+
+    <h2>STEP3　各コマの絵</h2>
+    <div id="panelPrompts"></div>
+
+    <h2>STEP4　右側の人物（写真を添付）</h2>
+    <label>ポーズ・持ち物</label><input type="text" data-bind="back.person.pose">
+    <textarea class="prompt" id="pPerson" readonly></textarea>
+    <div class="btns"><button class="b primary" data-copy="pPerson">人物プロンプトをコピー</button></div>
+    <div class="note">サンプルのように<b>本物の写真の切り抜き</b>を使う場合は、ChatGPTに写真を添付して「この写真の人物だけを切り抜いて背景を透明なPNGにしてください」と頼めます。</div>
+
+    <h2>STEP5　見出しの背景</h2>
+    <label>背景にしたい風景</label><input type="text" data-bind="back.header.scene">
+    <textarea class="prompt" id="pHeader" readonly></textarea>
+    <div class="btns"><button class="b primary" data-copy="pHeader">背景プロンプトをコピー</button></div>
+  </div>
+
+  <!-- 保存・出力 -->
+  <div class="tab" id="t-out">
+    <h2>印刷用</h2>
+    <div class="row">
+      <div><label>解像度</label><select id="dpi"><option value="350">350dpi（標準）</option><option value="600">600dpi（高精細）</option></select></div>
+    </div>
+    <div class="btns">
+      <button class="b primary" id="pdfBoth">両面PDF（塗り足し付き）</button>
+      <button class="b" id="pdfTombo">両面PDF（トンボ付き）</button>
+    </div>
+    <div class="btns">
+      <button class="b" id="pngFrontBleed">表 PNG（塗り足し付き）</button>
+      <button class="b" id="pngBackBleed">裏 PNG（塗り足し付き）</button>
+    </div>
+    <div class="note">ラクスルやプリントパックなどのネット印刷に入稿するときは「塗り足し付き」（61×97mm）を使ってください。トンボ付きは、トンボが必要な印刷所向けです。<br>※ 出力はRGBです。色にこだわる場合は、印刷所のRGB入稿対応を確認してください。</div>
+    <h2>SNS・データ用</h2>
+    <div class="btns">
+      <button class="b" id="pngFrontTrim">表 PNG（仕上がりサイズ）</button>
+      <button class="b" id="pngBackTrim">裏 PNG（仕上がりサイズ）</button>
+    </div>
+    <h2>保存</h2>
+    <div class="btns">
+      <button class="b primary" id="saveJson">保存ファイルに書き出す（.json）</button>
+      <button class="b" id="loadJson">保存ファイルを読み込む</button>
+    </div>
+    <div class="btns"><button class="b danger" id="resetAll">サンプルに戻す（入力を全部消す）</button></div>
+    <div class="note">保存ファイルには画像も含まれます。お客様ごとに1ファイル保存しておくと、あとで修正できます。</div>
+  </div>
+</aside>
+
+<section class="preview">
+  <div class="sides">
+    <div class="side"><div class="cap">表面</div><canvas class="pv" id="cvFront"></canvas></div>
+    <div class="side"><div class="cap">裏面（枠に画像をドロップ）</div><canvas class="pv" id="cvBack"></canvas></div>
+  </div>
+  <div class="toolbar">
+    <span class="sel" id="selName">枠を選択してください</span>
+    <label class="chk" style="margin:0">拡大 <input type="range" id="zoom" min="0.3" max="4" step="0.01" value="1"></label>
+    <button class="b" id="selPick">画像を選ぶ</button>
+    <button class="b" id="selReset">位置を戻す</button>
+    <button class="b danger" id="selClear">外す</button>
+    <label class="chk" style="margin:0 0 0 auto"><input type="checkbox" id="guides" checked> ガイド線</label>
+    <div class="hint" style="width:100%">裏面プレビューの枠をクリックすると選択できます。ドラッグで位置、マウスホイールで拡大縮小できます。画像ファイルは枠に直接ドロップできます。</div>
+  </div>
+</section>
+</main>
+<input type="file" id="fileImg" accept="image/*" hidden>
+<input type="file" id="fileJson" accept=".json,application/json" hidden>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ========== 定数 ========== */
+const BLEED = 3, TW = 55, TH = 91, FW = TW + BLEED * 2, FH = TH + BLEED * 2;
+const FONTS = {
+  rounded: '"M PLUS Rounded 1c", "Zen Maru Gothic", sans-serif',
+  maru: '"Zen Maru Gothic", "M PLUS Rounded 1c", sans-serif',
+  sans: '"Noto Sans JP", "Yu Gothic", sans-serif',
+  serif: '"Noto Serif JP", "Yu Mincho", serif',
+  brush: '"Yuji Syuku", "Noto Serif JP", serif',
+  dela: '"Dela Gothic One", "Noto Sans JP", sans-serif',
+};
+const WEIGHT = { rounded: 800, maru: 900, sans: 900, serif: 700, brush: 400, dela: 400 };
+const PANEL_COUNT = { A: 3, B: 4, C: 4 };
+const SLOT_NAMES = { header: '見出し背景', p0: 'コマ1', p1: 'コマ2', p2: 'コマ3', p3: 'コマ4', person: '人物' };
+
+/* ========== 状態 ========== */
+const slot = () => ({ src: null, z: 1, x: 0, y: 0 });
+function defaults() {
+  return {
+    version: 1,
+    front: {
+      layout: 'tate', org: 'こむぎ堂', orgSub: '港町商店街のパン屋さん', title: '店主・パン職人',
+      name: '山田 太郎', kana: 'YAMADA TARO', company: '株式会社こむぎ堂',
+      lines: '〒000-0000\n〇〇県〇〇市港町1-2-3\nTEL.000-000-0000\nMAIL.info@example.com',
+      qrUrl: 'https://example.com/', qrLabel: 'こむぎ堂\nホーム\nページ',
+      orgFont: 'brush', nameFont: 'sans', accent: '#222222', qrColor: '#1a8f2a',
+    },
+    back: {
+      layout: 'A',
+      header: { sub: '港町の小さな商店街で\n毎朝5時から焼き続ける\n町いちばんの食パン', title: '町のパン屋 こむぎ堂',
+        scene: '海の見える港町の商店街と朝焼けの空', img: slot(), titleFont: 'rounded', titleColor: '#1a1a1a' },
+      panels: [
+        { caption: '平成8年\n東京の老舗ベーカリーで修行開始', scene: '老舗ベーカリーの厨房で、20代の主人公が白いコック服の師匠からパン生地のこね方を教わっている', img: slot() },
+        { caption: '平成18年\n故郷の港町で「こむぎ堂」開業', scene: '商店街の小さなパン屋の前で、30代の主人公が開店の看板の横に立ち、家族と喜んでいる', img: slot() },
+        { caption: '令和5年\n全国パンコンテストで金賞', scene: '表彰式のステージで主人公がトロフィーを受け取り、客席の観客が拍手している', img: slot() },
+        { caption: '令和7年\n子ども向けパン教室スタート', scene: '明るい教室で子どもたちと一緒にパンを成形している主人公。みんな笑顔', img: slot() },
+      ],
+      person: { img: slot(), pose: '焼きたての食パンを両手で掲げて笑顔' },
+      name: '山田 太郎',
+      qr1: { url: 'https://example.com/', label: 'お店の\nInstagram' },
+      qr2: { url: 'https://example.com/contact', label: 'ご予約' },
+      cta: 'お気軽にお問い合わせください\nご注文・ご予約はこちらから！',
+      qrColor: '#1a8f2a',
+    },
+    prompt: {
+      style: 'anime', personDesc: '50代男性、短髪、丸顔、やさしい笑顔',
+      history: '1975年 〇〇県の港町に生まれる\n1996年 東京の老舗ベーカリーに就職して修行\n2006年 故郷に戻り「こむぎ堂」を開業\n2023年 全国パンコンテスト食パン部門で金賞\n2025年 地元の子ども向けパン教室を始める',
+    },
+  };
+}
+function deepMerge(base, add) {
+  if (add === null || typeof add !== 'object' || Array.isArray(base) !== Array.isArray(add)) return base;
+  if (Array.isArray(base)) return base.map((b, i) => (i < add.length ? deepMerge(b, add[i]) : b));
+  const out = { ...base };
+  for (const k of Object.keys(add)) {
+    if (base[k] !== null && typeof base[k] === 'object') out[k] = deepMerge(base[k], add[k]);
+    else if (k in base) out[k] = add[k];
+  }
+  return out;
+}
+let state = defaults();
+const getPath = (p) => p.split('.').reduce((o, k) => o?.[k], state);
+function setPath(p, v) { const ks = p.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], state)[last] = v; }
+function slotById(id) {
+  if (id === 'header') return state.back.header.img;
+  if (id === 'person') return state.back.person.img;
+  return state.back.panels[+id.slice(1)].img;
+}
+
+/* ========== 保存（IndexedDB） ========== */
+const DB = {
+  db: null,
+  async open() {
+    if (this.db) return this.db;
+    this.db = await new Promise((res, rej) => {
+      const r = indexedDB.open('manga-meishi', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return this.db;
+  },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async set(k, v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
+};
+let saveTimer = null;
+function setStatus(t) { document.getElementById('status').textContent = t; }
+function queueSave() {
+  setStatus('保存中…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await DB.set('current', JSON.parse(JSON.stringify(state))); setStatus('自動保存済み ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })); }
+    catch (e) { setStatus('自動保存できません（保存ファイルへの書き出しを使ってください）'); }
+  }, 500);
+}
+function changed() { queueSave(); refreshPrompts(); refreshThumbs(); scheduleRender(); }
+
+/* ========== 描画ヘルパー ========== */
+const imgCache = new Map();
+function getImg(src) {
+  if (!src) return null;
+  let im = imgCache.get(src);
+  if (!im) { im = new Image(); im.onload = scheduleRender; im.src = src; imgCache.set(src, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const fontUse = new Map(); const fontChecked = new Set();
+function setFont(ctx, key, size, weight) {
+  const w = weight ?? WEIGHT[key];
+  ctx.font = `${w} ${size}px ${FONTS[key]}`;
+  ctx._fk = `${w} 16px ${FONTS[key].split(',')[0]}`;
+}
+function noteText(ctx, text) {
+  if (!ctx._fk) return;
+  let s = fontUse.get(ctx._fk); if (!s) { s = new Set(); fontUse.set(ctx._fk, s); }
+  for (const c of text) s.add(c);
+}
+function loadPendingFonts() {
+  if (!document.fonts) return;
+  const jobs = [];
+  for (const [spec, set] of fontUse) {
+    const chars = [...set].join(''); const key = spec + '|' + chars;
+    if (fontChecked.has(key)) continue;
+    fontChecked.add(key);
+    jobs.push(document.fonts.load(spec, chars).catch(() => []));
+  }
+  if (jobs.length) Promise.all(jobs).then((r) => { if (r.some((x) => x && x.length)) scheduleRender(); });
+}
+function txt(ctx, text, x, y, { fill = '#111', stroke = null, lw = 0 } = {}) {
+  noteText(ctx, text);
+  if (stroke && lw > 0) { ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeText(text, x, y); }
+  ctx.fillStyle = fill; ctx.fillText(text, x, y);
+}
+/** 複数行が maxW に収まるフォントサイズを返す */
+function fitSize(ctx, key, lines, size, maxW, weight) {
+  setFont(ctx, key, size, weight);
+  let maxLine = 0; for (const l of lines) maxLine = Math.max(maxLine, ctx.measureText(l).width);
+  const s = maxLine > maxW ? size * maxW / maxLine : size;
+  setFont(ctx, key, s, weight); return s;
+}
+const splitLines = (t) => (t || '').split('\n').map((s) => s.trimEnd()).filter((s, i, a) => s || i < a.length - 1);
+const ROT = new Set([...'ー－―—〜～…‥（）()「」『』【】〔〕［］[]-=＝→←']);
+const PUNCT = new Set([...'、。，．']);
+const SMALL = new Set([...'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ']);
+function vLength(text, size, spacing) { let h = 0; for (const ch of text) h += (ch === ' ' ? size * 0.5 : size) + spacing; return h - spacing; }
+function drawVertical(ctx, text, cx, top, size, spacing, style) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let y = top + size / 2;
+  for (const ch of text) {
+    if (ch === ' ' || ch === '　') { y += (ch === ' ' ? size * 0.5 : size) + spacing; continue; }
+    ctx.save();
+    let dx = 0, dy = 0;
+    if (PUNCT.has(ch)) { dx = size * 0.6; dy = -size * 0.6; } else if (SMALL.has(ch)) { dx = size * 0.1; dy = -size * 0.1; }
+    ctx.translate(cx + dx, y + dy);
+    if (ROT.has(ch)) ctx.rotate(Math.PI / 2);
+    txt(ctx, ch, 0, 0, style);
+    ctx.restore();
+    y += size + spacing;
+  }
+}
+function drawCover(ctx, img, r, s) {
+  const sc = Math.max(r.w / img.naturalWidth, r.h / img.naturalHeight) * s.z;
+  const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  ctx.drawImage(img, r.x + (r.w - dw) / 2 + s.x * r.w, r.y + (r.h - dh) / 2 + s.y * r.h, dw, dh);
+  ctx.restore();
+}
+function drawContain(ctx, img, r, s) {
+  const sc = Math.min(r.w / img.naturalWidth, r.h / img.naturalHeight) * s.z;
+  const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  ctx.drawImage(img, r.x + (r.w - dw) / 2 + s.x * r.w, r.y + r.h - dh + s.y * r.h, dw, dh);
+}
+const qrCache = new Map();
+function drawQR(ctx, url, x, y, size, color, preview) {
+  if (!url) return;
+  let m = qrCache.get(url);
+  if (!m) {
+    try {
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      const n = q.getModuleCount(); m = [];
+      for (let r = 0; r < n; r++) { m.push([]); for (let c = 0; c < n; c++) m[r].push(q.isDark(r, c)); }
+      qrCache.set(url, m);
+    } catch (e) {
+      if (preview) { ctx.fillStyle = '#fdd'; ctx.fillRect(x, y, size, size); }
+      return;
+    }
+  }
+  const n = m.length, u = size / n;
+  ctx.fillStyle = color;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) ctx.fillRect(x + c * u, y + r * u, u + 0.02, u + 0.02);
+}
+function placeholder(ctx, r, label, dashed) {
+  ctx.save();
+  ctx.fillStyle = '#eceae6'; ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (dashed) { ctx.setLineDash([1, 0.8]); ctx.strokeStyle = '#aaa'; ctx.lineWidth = 0.25; ctx.strokeRect(r.x, r.y, r.w, r.h); }
+  setFont(ctx, 'sans', Math.min(2.2, r.w / 8), 700);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  txt(ctx, label, r.x + r.w / 2, r.y + r.h / 2, { fill: '#9a958c' });
+  ctx.restore();
+}
+
+/* ========== レイアウト（mm・仕上がり左上原点） ========== */
+function backLayout(L) {
+  if (L === 'C') {
+    const ps = []; for (let i = 0; i < 4; i++) ps.push({ x: 3, y: 19 + i * 15, w: 49, h: 13.6 });
+    return { header: { x: 3, y: 3, w: 49, h: 14 }, panels: ps, person: null,
+      name: { x: 3, y: 79.3, w: 32, h: 4.6 }, cta: { x: 3, y: 84.6, w: 32, h: 4.6 },
+      qr1: { x: 37, y: 79.3, s: 7 }, qr2: { x: 45, y: 79.3, s: 7 }, qr1label: null, captionSize: 2.2 };
+  }
+  const n = PANEL_COUNT[L], top = 24.5, bottom = 79.8, gap = n === 3 ? 2 : 1.8;
+  const h = (bottom - top - gap * (n - 1)) / n;
+  const ps = []; for (let i = 0; i < n; i++) ps.push({ x: 4, y: top + i * (h + gap), w: 25, h });
+  return { header: { x: 3, y: 3, w: 49, h: 19.5 }, panels: ps,
+    person: { x: 29.5, y: 23, w: 24, h: 42.5 }, name: { x: 30, y: 66, w: 23, h: 4.6 },
+    qr1: { x: 43.5, y: 71.5, s: 7.5 }, qr1label: { x: 29.5, y: 71.5, w: 13.5, h: 7.5 },
+    cta: { x: 4, y: 82, w: 38, h: 7 }, qr2: { x: 43.5, y: 81, s: 7.5 }, captionSize: n === 3 ? 2.0 : 1.8 };
+}
+function hitSlots() {
+  const L = backLayout(state.back.layout), out = [{ id: 'header', r: L.header }];
+  L.panels.forEach((r, i) => out.push({ id: 'p' + i, r }));
+  if (L.person) out.push({ id: 'person', r: L.person });
+  return out;
+}
+
+/* ========== 裏面描画 ========== */
+function drawBack(ctx, opt) {
+  const b = state.back, L = backLayout(b.layout);
+  // 見出し
+  const H = L.header, him = getImg(b.header.img.src);
+  if (him) drawCover(ctx, him, H, b.header.img);
+  else {
+    const g = ctx.createLinearGradient(0, H.y, 0, H.y + H.h);
+    g.addColorStop(0, '#8ec5ff'); g.addColorStop(0.65, '#e6f3ff'); g.addColorStop(1, '#b9d99a');
+    ctx.fillStyle = g; ctx.fillRect(H.x, H.y, H.w, H.h);
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  let ts = 0;
+  if (b.header.title) { ts = fitSize(ctx, b.header.titleFont, [b.header.title], H.h * (b.layout === 'C' ? 0.36 : 0.3), H.w - 5); }
+  const subs = splitLines(b.header.sub).slice(0, 3);
+  if (subs.length) {
+    // 大見出しと重ならない高さに収める
+    const avail = H.h - ts - 4.2, base = Math.min(b.layout === 'C' ? 2.1 : 2.6, avail / (subs.length * 1.12));
+    const ss = fitSize(ctx, 'rounded', subs, base, H.w * 0.72, 800);
+    subs.forEach((l, i) => txt(ctx, l, H.x + 2.5, H.y + 1.6 + ss * (i + 1) * 1.12, { fill: '#111', stroke: '#fff', lw: ss * 0.32 }));
+  }
+  if (b.header.title) {
+    setFont(ctx, b.header.titleFont, ts);
+    ctx.textAlign = 'center';
+    txt(ctx, b.header.title, H.x + H.w / 2, H.y + H.h - 1.8, { fill: b.header.titleColor, stroke: '#fff', lw: ts * 0.3 });
+  }
+  ctx.lineWidth = 0.55; ctx.strokeStyle = '#111'; ctx.strokeRect(H.x, H.y, H.w, H.h);
+
+  // コマ
+  L.panels.forEach((r, i) => {
+    const p = b.panels[i], im = getImg(p.img.src);
+    if (im) drawCover(ctx, im, r, p.img);
+    else if (opt.preview) placeholder(ctx, r, `コマ${i + 1}の絵をドロップ`, false);
+    else { ctx.fillStyle = '#f2f0ec'; ctx.fillRect(r.x, r.y, r.w, r.h); }
+    const lines = splitLines(p.caption).slice(0, 3);
+    if (lines.length) {
+      const cs = fitSize(ctx, 'rounded', lines, L.captionSize, r.w - 2.4, 800);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      const lh = cs * 1.18;
+      lines.forEach((l, k) => txt(ctx, l, r.x + 1.2, r.y + r.h - 1.1 - (lines.length - 1 - k) * lh, { fill: '#111', stroke: '#fff', lw: cs * 0.34 }));
+    }
+    ctx.lineWidth = 0.5; ctx.strokeStyle = '#111'; ctx.strokeRect(r.x, r.y, r.w, r.h);
+  });
+
+  // 人物
+  if (L.person) {
+    const im = getImg(b.person.img.src);
+    if (im) drawContain(ctx, im, L.person, b.person.img);
+    else if (opt.preview) placeholder(ctx, L.person, '人物をドロップ', true);
+  }
+  // 氏名
+  if (b.name) {
+    const n = L.name, ns = fitSize(ctx, 'sans', [b.name], n.h * 0.82, n.w, 900);
+    ctx.textAlign = b.layout === 'C' ? 'left' : 'center'; ctx.textBaseline = 'alphabetic';
+    txt(ctx, b.name, b.layout === 'C' ? n.x : n.x + n.w / 2, n.y + n.h * 0.5 + ns * 0.38, { fill: '#111', stroke: '#fff', lw: ns * 0.2 });
+  }
+  // QR
+  drawQR(ctx, b.qr1.url, L.qr1.x, L.qr1.y, L.qr1.s, b.qrColor, opt.preview);
+  if (b.qr2.url) drawQR(ctx, b.qr2.url, L.qr2.x, L.qr2.y, L.qr2.s, b.qrColor, opt.preview);
+  if (L.qr1label) {
+    const lines = splitLines(b.qr1.label).slice(0, 3), r = L.qr1label;
+    if (lines.length) {
+      const s = fitSize(ctx, 'rounded', lines, 2.0, r.w - 0.8, 800); const lh = s * 1.2;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const y0 = r.y + r.h / 2 - (lines.length - 1) * lh / 2;
+      lines.forEach((l, i) => txt(ctx, l, r.x + r.w / 2, y0 + i * lh, { fill: '#222' }));
+    }
+  } else {
+    setFont(ctx, 'rounded', 1.45, 800); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const l1 = (b.qr1.label || '').replace(/\n/g, ''), l2 = (b.qr2.label || '').replace(/\n/g, '');
+    if (b.qr1.url && l1) { fitSize(ctx, 'rounded', [l1], 1.45, L.qr1.s + 0.8, 800); txt(ctx, l1, L.qr1.x + L.qr1.s / 2, L.qr1.y + L.qr1.s + 0.6, { fill: '#222' }); }
+    if (b.qr2.url && l2) { fitSize(ctx, 'rounded', [l2], 1.45, L.qr2.s + 0.8, 800); txt(ctx, l2, L.qr2.x + L.qr2.s / 2, L.qr2.y + L.qr2.s + 0.6, { fill: '#222' }); }
+  }
+  // 問い合わせ
+  const cl = splitLines(b.cta).slice(0, 2);
+  if (cl.length) {
+    const r = L.cta, cs = fitSize(ctx, 'rounded', cl, b.layout === 'C' ? 1.8 : 2.45, r.w, 800), lh = cs * 1.3;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const y0 = r.y + r.h / 2 - (cl.length - 1) * lh / 2;
+    cl.forEach((l, i) => txt(ctx, l, r.x, y0 + i * lh, { fill: '#111' }));
+  }
+}
+
+/* ========== 表面描画 ========== */
+function drawFront(ctx, opt) {
+  const f = state.front;
+  if (f.layout === 'tate') {
+    if (f.org) { const s = Math.min(5.2, 44 / Math.max(1, [...f.org].length)); setFont(ctx, f.orgFont, s); drawVertical(ctx, f.org, 47.5, 6, s, s * 0.08, { fill: f.accent }); }
+    if (f.orgSub) { const s = Math.min(2.3, 38 / [...f.orgSub].length); setFont(ctx, 'serif', s, 500); drawVertical(ctx, f.orgSub, 41, 13, s, s * 0.12, { fill: '#333' }); }
+    if (f.title) { const s = Math.min(2.2, 30 / [...f.title].length); setFont(ctx, 'serif', s, 500); drawVertical(ctx, f.title, 35.5, 13, s, s * 0.1, { fill: '#333' }); }
+    if (f.name) {
+      const sp = 0.22; let s = 6.8; const len = vLength(f.name, 1, sp); if (len * s > 46) s = 46 / len;
+      setFont(ctx, f.nameFont, s, f.nameFont === 'brush' ? 400 : 700);
+      drawVertical(ctx, f.name, 27, 10.5, s, s * sp, { fill: '#1a1a1a' });
+    }
+    if (f.qrUrl) {
+      drawQR(ctx, f.qrUrl, 7.5, 55, 9, f.qrColor, opt.preview);
+      const ls = splitLines(f.qrLabel).slice(0, 4);
+      if (ls.length) { const s = fitSize(ctx, 'serif', ls, 1.7, 13, 500); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ls.forEach((l, i) => txt(ctx, l, 12, 54 - (ls.length - 1 - i) * s * 1.35, { fill: '#333' })); }
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (f.company) { fitSize(ctx, 'serif', [f.company], 2.3, 42, 700); txt(ctx, f.company, 8.5, 69.5, { fill: '#1a1a1a' }); }
+    const ls = splitLines(f.lines).slice(0, 5);
+    if (ls.length) { fitSize(ctx, 'serif', ls, 1.95, 41, 500); ls.forEach((l, i) => txt(ctx, l, 8.5, 74.8 + i * 3.4, { fill: '#222' })); }
+  } else {
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (f.org) { fitSize(ctx, f.orgFont, [f.org], 4.6, 45); txt(ctx, f.org, 5, 11, { fill: f.accent }); }
+    if (f.orgSub) { fitSize(ctx, 'serif', [f.orgSub], 1.9, 45, 500); txt(ctx, f.orgSub, 5, 15, { fill: '#444' }); }
+    if (f.title) { fitSize(ctx, 'serif', [f.title], 2.1, 45, 500); txt(ctx, f.title, 5, 33.5, { fill: '#333' }); }
+    if (f.name) { fitSize(ctx, f.nameFont, [f.name], 6.2, 45, f.nameFont === 'brush' ? 400 : 700); txt(ctx, f.name, 5, 41.5, { fill: '#1a1a1a' }); }
+    if (f.kana) { fitSize(ctx, 'sans', [f.kana], 1.8, 45, 500); txt(ctx, f.kana, 5, 45.8, { fill: '#666' }); }
+    ctx.fillStyle = f.accent; ctx.fillRect(5, 50, 45, 0.35);
+    if (f.company) { fitSize(ctx, 'serif', [f.company], 2.2, 45, 700); txt(ctx, f.company, 5, 57, { fill: '#1a1a1a' }); }
+    const ls = splitLines(f.lines).slice(0, 6), maxW = f.qrUrl ? 34 : 45;
+    if (ls.length) { fitSize(ctx, 'serif', ls, 1.9, maxW, 500); ls.forEach((l, i) => txt(ctx, l, 5, 62 + i * 3.3, { fill: '#222' })); }
+    if (f.qrUrl) {
+      drawQR(ctx, f.qrUrl, 41, 76, 9.5, f.qrColor, opt.preview);
+      const l = (f.qrLabel || '').replace(/\n/g, '');
+      if (l) { fitSize(ctx, 'serif', [l], 1.5, 12, 500); ctx.textAlign = 'center'; txt(ctx, l, 45.75, 74.8, { fill: '#333' }); }
+    }
+  }
+}
+
+/* ========== キャンバス合成 ========== */
+function renderSide(side, pxPerMm, opt = {}) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(FW * pxPerMm); cv.height = Math.round(FH * pxPerMm);
+  paint(cv.getContext('2d'), side, pxPerMm, opt);
+  return cv;
+}
+function paint(ctx, side, s, opt) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(s, 0, 0, s, BLEED * s, BLEED * s);
+  ctx.save(); (side === 'front' ? drawFront : drawBack)(ctx, opt); ctx.restore();
+  if (opt.preview && opt.guides) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    ctx.fillRect(-BLEED, -BLEED, FW, BLEED); ctx.fillRect(-BLEED, TH, FW, BLEED);
+    ctx.fillRect(-BLEED, 0, BLEED, TH); ctx.fillRect(TW, 0, BLEED, TH);
+    ctx.lineWidth = 0.18; ctx.setLineDash([0.8, 0.6]);
+    ctx.strokeStyle = '#e03131'; ctx.strokeRect(0, 0, TW, TH);
+    ctx.strokeStyle = '#4dabf7'; ctx.strokeRect(3, 3, TW - 6, TH - 6);
+    ctx.restore();
+  }
+  if (opt.preview && side === 'back' && selected) {
+    const h = hitSlots().find((x) => x.id === selected);
+    if (h) { ctx.save(); ctx.strokeStyle = '#f76707'; ctx.lineWidth = 0.6; ctx.setLineDash([]); ctx.strokeRect(h.r.x - 0.3, h.r.y - 0.3, h.r.w + 0.6, h.r.h + 0.6); ctx.restore(); }
+  }
+}
+const cvFront = document.getElementById('cvFront'), cvBack = document.getElementById('cvBack');
+const PV_W = Math.min(420, Math.max(300, Math.floor((window.innerWidth - 560) / 2)));
+function sizePreview(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = PV_W + 'px'; cv.style.height = (PV_W * FH / FW) + 'px';
+  cv.width = Math.round(PV_W * dpr); cv.height = Math.round(PV_W * FH / FW * dpr);
+}
+let rafId = 0;
+function scheduleRender() { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; renderPreview(); }); }
+function renderPreview() {
+  const guides = document.getElementById('guides').checked;
+  for (const [cv, side] of [[cvFront, 'front'], [cvBack, 'back']]) paint(cv.getContext('2d'), side, cv.width / FW, { preview: true, guides });
+  loadPendingFonts();
+}
+
+/* ========== 画像の取り込み ========== */
+function readImage(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(fr.error);
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => rej(new Error('画像を読み込めません'));
+      im.onload = () => {
+        const MAX = 2400, sc = Math.min(1, MAX / Math.max(im.naturalWidth, im.naturalHeight));
+        if (sc === 1 && file.size < 4e6) return res(fr.result);
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(file.type === 'image/png' || file.type === 'image/webp' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function assignFile(id, file) {
+  if (!file || !file.type.startsWith('image/')) { toast('画像ファイルを選んでください'); return; }
+  try {
+    const src = await readImage(file);
+    Object.assign(slotById(id), { src, z: 1, x: 0, y: 0 });
+    select(id); changed(); toast(`${SLOT_NAMES[id]}に画像を入れました`);
+  } catch (e) { toast('画像を読み込めませんでした'); }
+}
+let pickTarget = null;
+const fileImg = document.getElementById('fileImg');
+function pick(id) { pickTarget = id; fileImg.value = ''; fileImg.click(); }
+fileImg.addEventListener('change', () => { if (fileImg.files[0] && pickTarget) assignFile(pickTarget, fileImg.files[0]); });
+
+/* ========== 選択・ドラッグ・ズーム ========== */
+let selected = null;
+const zoomEl = document.getElementById('zoom');
+function select(id) {
+  selected = id;
+  document.getElementById('selName').textContent = id ? `選択中：${SLOT_NAMES[id]}` : '枠を選択してください';
+  if (id) zoomEl.value = slotById(id).z;
+  scheduleRender();
+}
+function toMM(ev) { const r = cvBack.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width * FW - BLEED, y: (ev.clientY - r.top) / r.height * FH - BLEED }; }
+function hitAt(p) { const hs = hitSlots(); for (let i = hs.length - 1; i >= 0; i--) { const r = hs[i].r; if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return hs[i]; } return null; }
+let drag = null;
+cvBack.addEventListener('pointerdown', (ev) => {
+  const p = toMM(ev), h = hitAt(p);
+  if (!h) { select(null); return; }
+  select(h.id);
+  const s = slotById(h.id);
+  if (!s.src) { pick(h.id); return; }
+  drag = { p, r: h.r, sx: s.x, sy: s.y, s }; cvBack.setPointerCapture(ev.pointerId);
+});
+cvBack.addEventListener('pointermove', (ev) => {
+  if (!drag) return; const p = toMM(ev);
+  drag.s.x = drag.sx + (p.x - drag.p.x) / drag.r.w; drag.s.y = drag.sy + (p.y - drag.p.y) / drag.r.h; scheduleRender();
+});
+const endDrag = () => { if (drag) { drag = null; queueSave(); } };
+cvBack.addEventListener('pointerup', endDrag); cvBack.addEventListener('pointercancel', endDrag);
+cvBack.addEventListener('wheel', (ev) => {
+  const h = hitAt(toMM(ev)); if (!h) return;
+  const s = slotById(h.id); if (!s.src) return;
+  ev.preventDefault(); if (selected !== h.id) select(h.id);
+  s.z = Math.min(4, Math.max(0.3, s.z * Math.exp(-ev.deltaY * 0.0012))); zoomEl.value = s.z; scheduleRender(); queueSave();
+}, { passive: false });
+cvBack.addEventListener('dragover', (ev) => { ev.preventDefault(); cvBack.classList.add('dragover'); });
+cvBack.addEventListener('dragleave', () => cvBack.classList.remove('dragover'));
+cvBack.addEventListener('drop', (ev) => {
+  ev.preventDefault(); cvBack.classList.remove('dragover');
+  const h = hitAt(toMM(ev)); const f = ev.dataTransfer.files[0];
+  if (!h) { toast('コマ・人物・見出しの枠の上にドロップしてください'); return; }
+  assignFile(h.id, f);
+});
+zoomEl.addEventListener('input', () => { if (!selected) return; slotById(selected).z = +zoomEl.value; scheduleRender(); queueSave(); });
+document.getElementById('selPick').onclick = () => selected ? pick(selected) : toast('先に枠を選択してください');
+document.getElementById('selReset').onclick = () => { if (!selected) return; Object.assign(slotById(selected), { z: 1, x: 0, y: 0 }); zoomEl.value = 1; changed(); };
+document.getElementById('selClear').onclick = () => { if (!selected) return; Object.assign(slotById(selected), slot()); changed(); };
+document.getElementById('guides').onchange = scheduleRender;
+
+/* ========== フォーム ========== */
+function buildPanelUI() {
+  const pc = document.getElementById('panelCards'), pp = document.getElementById('panelPrompts');
+  pc.innerHTML = ''; pp.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    pc.insertAdjacentHTML('beforeend', `<div class="card" data-panel="${i}">
+      <div class="head">コマ${i + 1}<span class="thumb" data-thumb="p${i}"></span></div>
+      <label>キャプション（1行目＝年、2行目＝出来事）</label><textarea data-bind="back.panels.${i}.caption" rows="2"></textarea>
+      <label>絵の場面（ChatGPT用）</label><textarea data-bind="back.panels.${i}.scene" rows="2"></textarea>
+      <div class="btns"><button class="b" data-pick="p${i}">画像を選ぶ</button><button class="b" data-copy="pPanel${i}">プロンプトをコピー</button><button class="b danger" data-clear="p${i}">外す</button></div></div>`);
+    pp.insertAdjacentHTML('beforeend', `<div data-panel="${i}"><label>コマ${i + 1}</label><textarea class="prompt" id="pPanel${i}" readonly></textarea>
+      <div class="btns"><button class="b primary" data-copy="pPanel${i}">コマ${i + 1}のプロンプトをコピー</button></div></div>`);
+  }
+}
+function bindForm() {
+  document.querySelectorAll('[data-bind]').forEach((el) => {
+    const p = el.dataset.bind, v = getPath(p);
+    if (el.type === 'radio') el.checked = el.value === v; else el.value = v ?? '';
+    if (el._bound) return; el._bound = true;
+    el.addEventListener(el.type === 'radio' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      if (el.type === 'radio' && !el.checked) return;
+      setPath(p, el.value);
+      if (p === 'back.layout') { if (selected && !hitSlots().some((h) => h.id === selected)) select(null); updateVisibility(); }
+      changed();
+    });
+  });
+}
+function updateVisibility() {
+  const n = PANEL_COUNT[state.back.layout];
+  document.querySelectorAll('[data-panel]').forEach((el) => { el.style.display = +el.dataset.panel < n ? '' : 'none'; });
+  const showPerson = state.back.layout !== 'C';
+  document.getElementById('personCard').style.display = showPerson ? '' : 'none';
+  document.getElementById('personH').textContent = showPerson ? '右側の人物' : '人物（レイアウトCでは使いません）';
+}
+function refreshThumbs() {
+  document.querySelectorAll('[data-thumb]').forEach((el) => { const s = slotById(el.dataset.thumb).src; el.style.backgroundImage = s ? `url("${s}")` : ''; });
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button'); if (!t) return;
+  if (t.dataset.pick) pick(t.dataset.pick);
+  if (t.dataset.clear) { Object.assign(slotById(t.dataset.clear), slot()); changed(); }
+  if (t.dataset.copy) copyText(document.getElementById(t.dataset.copy).value);
+  if (t.dataset.tab) {
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b === t));
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === t.dataset.tab));
+    try { localStorage.setItem('mm-tab', t.dataset.tab); } catch (e) {}
+  }
+});
+
+/* ========== ChatGPT プロンプト ========== */
+const STYLE = {
+  anime: '日本のアニメ・マンガ風のカラーイラスト（すっきりした線、明るくやわらかい色、セル塗り）',
+  manga: '白黒の日本のマンガ風イラスト（ペン線、スクリーントーン）',
+  gekiga: '劇画調のリアルなマンガ風カラーイラスト',
+  soft: 'やさしい絵本のような水彩タッチのイラスト',
+};
+function cropAdvice() {
+  const L = backLayout(state.back.layout), r = L.panels[0], ratio = r.w / r.h;
+  if (ratio > 2.6) return `横長（3:2）で生成してください。名刺では横${ratio.toFixed(1)}：縦1のとても細長いコマに切り抜くので、人物や大事なものは画面の上下中央の帯に収め、上下の端には重要なものを置かないでください。`;
+  if (ratio > 1.8) return '横長（3:2）で生成してください。名刺では少し細長く切り抜くので、上下の端には重要なものを置かないでください。';
+  return '横長（3:2）で生成してください。';
+}
+function refreshPrompts() {
+  const st = STYLE[state.prompt.style] || STYLE.anime, b = state.back, n = PANEL_COUNT[b.layout];
+  const desc = state.prompt.personDesc ? `（補足：${state.prompt.personDesc}）` : '';
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('pStory', `あなたはマンガ名刺の構成作家です。下の経歴をもとに、名刺の裏面に載せる「今に至るまでの歩み」を${n}コマのマンガ構成にしてください。
+
+条件：
+・各コマは「年」「キャプション」「場面」の3つで作る
+・年は元号または西暦（例：昭和49年）
+・キャプションは2行以内、1行15文字以内。改行する位置には「／」を入れる
+・場面は、絵を描く人に伝わるように「誰が・どこで・何をしているか」を具体的に書く（文字や吹き出しは入れない前提）
+・最後のコマは今の活動につなげ、名刺を受け取った人が話しかけたくなる内容にする
+・あわせて、上部の見出しとして「見出し小（キャッチコピー。1〜3行、1行14文字以内、改行位置に／）」と「見出し大（10文字以内）」も提案する
+
+次の形式だけで出力してください（説明は不要です）：
+見出し小:
+見出し大:
+${Array.from({ length: n }, (_, i) => `コマ${i + 1}\n年: \nキャプション: \n場面: `).join('\n')}
+
+【経歴】
+${state.prompt.history || '（ここに経歴を書いてください）'}`);
+  set('pChara', `添付した写真の人物を、${st}のマンガキャラクターにしてください。${desc}
+・本人だとわかるように、顔の特徴（輪郭、髪型、目元、眼鏡、ひげなど）を残してください
+・正面向きの上半身、無地の白背景
+・文字は入れない
+このキャラクターをこのあと複数のコマで使います。以降のイラストは、すべてこのキャラクターデザインと画風で統一してください。`);
+  for (let i = 0; i < 4; i++) {
+    const p = b.panels[i], cap = splitLines(p.caption).join(' ');
+    set('pPanel' + i, `【マンガ名刺のコマ絵 ${i + 1}/${n}】
+さきほどのキャラクター（添付した写真の人物）を主人公にして、次の場面を${st}で1枚描いてください。
+
+■ 場面：${p.scene || '（場面を入力してください）'}
+■ 時期と出来事：${cap}
+■ 主人公の年齢：時期に合わせて自然に描く（若いころなら若く）
+■ 画面：${cropAdvice()}
+■ 注意：画像の中に文字、吹き出し、セリフ、看板の文字、ロゴは一切入れない（文字はあとで入れます）。左下に文字を重ねるので、左下は少しすっきりさせる
+■ ほかのコマと同じ画風・同じキャラクターデザインで統一する`);
+  }
+  set('pPerson', `添付した写真の人物を、${st}で全身（または膝から上）のキャラクターにしてください。${desc}
+・ポーズ：${b.person.pose || '笑顔で正面を向く'}
+・本人だとわかるように、顔の特徴を残す
+・背景は透明（PNG）。透明にできない場合は真っ白な無地
+・縦長（2:3）、人物が画面いっぱいに入るように
+・文字は入れない`);
+  set('pHeader', `マンガ名刺の見出しの背景画像を作ってください。
+・内容：${b.header.scene || '（風景を入力してください）'}
+・写真のようにリアルな風景（またはアニメ背景風）
+・横長（16:9）
+・左上と下の部分に文字を重ねるので、空や地面など、文字を置ける落ち着いた部分を作る
+・文字、人物、ロゴは入れない`);
+}
+function parseStory(text) {
+  const t = text.replace(/\r/g, '').replace(/：/g, ':').replace(/\*\*/g, '');
+  const pick1 = (body, k) => { const m = body.match(new RegExp('^[\\s\\-・*#]*' + k + '\\s*:\\s*(.*)$', 'm')); return m ? m[1].trim() : ''; };
+  const res = { sub: pick1(t, '見出し小'), title: pick1(t, '見出し大'), panels: [] };
+  const parts = t.split(/コマ\s*([1-4１-４])/);
+  for (let i = 1; i < parts.length; i += 2) {
+    const idx = '1234１２３４'.indexOf(parts[i]) % 4, body = parts[i + 1] || '';
+    res.panels[idx] = { year: pick1(body, '年'), caption: pick1(body, 'キャプション'), scene: pick1(body, '場面') };
+  }
+  return res;
+}
+document.getElementById('applyStory').onclick = () => {
+  const r = parseStory(document.getElementById('storyPaste').value);
+  let count = 0;
+  if (r.sub) { state.back.header.sub = r.sub.replace(/[／]/g, '\n'); count++; }
+  if (r.title) { state.back.header.title = r.title; count++; }
+  r.panels.forEach((p, i) => {
+    if (!p) return;
+    const cap = [p.year, p.caption.replace(/[／]/g, '\n')].filter(Boolean).join('\n');
+    if (cap) state.back.panels[i].caption = cap;
+    if (p.scene) state.back.panels[i].scene = p.scene;
+    count++;
+  });
+  if (!count) { toast('読み取れませんでした。「コマ1」「年:」「キャプション:」「場面:」の形か確認してください'); return; }
+  bindForm(); changed(); toast(`${count}か所を反映しました`);
+};
+async function copyText(v) {
+  try { await navigator.clipboard.writeText(v); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('コピーしました。ChatGPTに貼り付けてください');
+}
+
+/* ========== 出力 ========== */
+const dpiPxMm = () => +document.getElementById('dpi').value / 25.4;
+const baseName = () => `マンガ名刺_${(state.front.name || state.back.name || '無題').replace(/[\\/:*?"<>|\s]/g, '')}`;
+async function ready() { if (document.fonts) await document.fonts.ready; renderPreview(); await new Promise((r) => setTimeout(r, 300)); if (document.fonts) await document.fonts.ready; }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+async function exportPNG(side, trim) {
+  await ready();
+  const s = trim ? 600 / 25.4 : dpiPxMm(); let cv = renderSide(side, s);
+  if (trim) { const t = document.createElement('canvas'); t.width = Math.round(TW * s); t.height = Math.round(TH * s); t.getContext('2d').drawImage(cv, -BLEED * s, -BLEED * s); cv = t; }
+  cv.toBlob((b) => download(b, `${baseName()}_${side === 'front' ? '表' : '裏'}_${trim ? '仕上がり' : '塗り足し付き'}.png`), 'image/png');
+}
+async function exportPDF(tombo) {
+  if (!window.jspdf) { toast('PDFライブラリを読み込めませんでした'); return; }
+  await ready();
+  const M = tombo ? 10 : 0, W = FW + M * 2, Hh = FH + M * 2, s = dpiPxMm();
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: [W, Hh], orientation: 'portrait' });
+  ['front', 'back'].forEach((side, i) => {
+    if (i) doc.addPage([W, Hh], 'portrait');
+    doc.addImage(renderSide(side, s).toDataURL('image/png'), 'PNG', M, M, FW, FH, undefined, 'FAST');
+    if (tombo) drawTombo(doc, M);
+  });
+  download(doc.output('blob'), `${baseName()}_両面_${tombo ? 'トンボ付き' : '塗り足し付き'}.pdf`);
+}
+function drawTombo(doc, M) {
+  doc.setLineWidth(0.1); doc.setDrawColor(0);
+  const tx0 = M + BLEED, ty0 = M + BLEED, tx1 = tx0 + TW, ty1 = ty0 + TH;
+  const bx0 = M, by0 = M, bx1 = M + FW, by1 = M + FH;
+  const L = (a, b, c, d) => doc.line(a, b, c, d);
+  // 角トンボ（内＝仕上がり、外＝塗り足し）
+  for (const [tx, bx, dirx] of [[tx0, bx0, -1], [tx1, bx1, 1]]) for (const [ty, by, diry] of [[ty0, by0, -1], [ty1, by1, 1]]) {
+    const ox = bx + dirx * (M - 1), oy = by + diry * (M - 1);
+    L(bx, ty, ox, ty); L(tx, by, ox, by);
+    L(tx, by, tx, oy); L(bx, ty, bx, oy);
+  }
+  // センタートンボ
+  const cx = M + FW / 2, cy = M + FH / 2;
+  L(cx, 1, cx, M - 1); L(cx - 5, M / 2, cx + 5, M / 2);
+  L(cx, M + FH + 1, cx, M * 2 + FH - 1); L(cx - 5, M * 1.5 + FH, cx + 5, M * 1.5 + FH);
+  L(1, cy, M - 1, cy); L(M / 2, cy - 5, M / 2, cy + 5);
+  L(M + FW + 1, cy, M * 2 + FW - 1, cy); L(M * 1.5 + FW, cy - 5, M * 1.5 + FW, cy + 5);
+}
+document.getElementById('pdfBoth').onclick = () => exportPDF(false);
+document.getElementById('pdfTombo').onclick = () => exportPDF(true);
+document.getElementById('pngFrontBleed').onclick = () => exportPNG('front', false);
+document.getElementById('pngBackBleed').onclick = () => exportPNG('back', false);
+document.getElementById('pngFrontTrim').onclick = () => exportPNG('front', true);
+document.getElementById('pngBackTrim').onclick = () => exportPNG('back', true);
+document.getElementById('saveJson').onclick = () => download(new Blob([JSON.stringify(state)], { type: 'application/json' }), `${baseName()}.json`);
+const fileJson = document.getElementById('fileJson');
+document.getElementById('loadJson').onclick = () => { fileJson.value = ''; fileJson.click(); };
+fileJson.addEventListener('change', async () => {
+  const f = fileJson.files[0]; if (!f) return;
+  try { state = deepMerge(defaults(), JSON.parse(await f.text())); afterLoad(); toast('読み込みました'); }
+  catch (e) { toast('読み込めませんでした（ファイルが壊れている可能性があります）'); }
+});
+let resetArmed = 0;
+document.getElementById('resetAll').onclick = (ev) => {
+  if (Date.now() - resetArmed > 4000) { resetArmed = Date.now(); ev.target.textContent = 'もう一度押すと全部消えます'; setTimeout(() => { ev.target.textContent = 'サンプルに戻す（入力を全部消す）'; }, 4000); return; }
+  resetArmed = 0; state = defaults(); afterLoad(); toast('サンプルに戻しました');
+};
+
+/* ========== 起動 ========== */
+let toastTimer;
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400); }
+function afterLoad() { select(null); bindForm(); updateVisibility(); changed(); }
+(async function init() {
+  if (typeof qrcode !== 'undefined' && qrcode.stringToBytesFuncs) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+  buildPanelUI(); sizePreview(cvFront); sizePreview(cvBack);
+  try { const saved = await DB.get('current'); if (saved) state = deepMerge(defaults(), saved); } catch (e) {}
+  try { const tab = localStorage.getItem('mm-tab'); if (tab) document.querySelector(`.tabs button[data-tab="${tab}"]`)?.click(); } catch (e) {}
+  bindForm(); updateVisibility(); refreshPrompts(); refreshThumbs(); renderPreview();
+  setStatus('準備完了（自動保存されます）');
+  if (document.fonts) document.fonts.ready.then(scheduleRender);
+})();
+</script>
+</body>
+</html>
